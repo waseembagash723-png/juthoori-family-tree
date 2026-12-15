@@ -37,6 +37,7 @@ import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.SoftGold
 import com.example.ui.theme.WarmWhite
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -303,9 +304,11 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
+    var cancelCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        authRepository.attemptAutoSignIn(
+        autoSignInJob = authRepository.attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             scope = scope,
@@ -380,6 +383,8 @@ fun AuthScreen(
 
                         Button(
                             onClick = {
+                                autoSignInJob?.cancel()
+                                autoSignInJob = null
                                 errorMessage = null
                                 isLoading = true
                                 authRepository.onGoogleSignInClicked(
@@ -389,14 +394,33 @@ fun AuthScreen(
                                     preferredLanguage = currentLanguage.code,
                                     onAuthSuccess = {
                                         isLoading = false
+                                        cancelCount = 0
                                         onAuthSuccess()
                                     },
                                     onAuthError = { msg ->
                                         isLoading = false
                                         errorMessage = msg
                                     },
-                                    onAuthCancelled = {
+                                    onAuthCancelled = { hint ->
                                         isLoading = false
+                                        cancelCount += 1
+                                        if (!hint.isNullOrBlank()) {
+                                            errorMessage = hint
+                                        } else if (cancelCount >= 2) {
+                                            val sha1 = authRepository.getAppSigningSha1(context)
+                                            errorMessage = buildString {
+                                                append(
+                                                    if (s.isArabic) {
+                                                        "تعذّر إكمال تسجيل الدخول بحساب Google. تأكد من إضافة بصمة SHA-1 التالية لهذا التطبيق في إعدادات Firebase:"
+                                                    } else {
+                                                        "Google Sign-In did not complete. Verify that this APK's SHA-1 fingerprint is registered in Firebase Console:"
+                                                    }
+                                                )
+                                                if (!sha1.isNullOrBlank()) {
+                                                    append("\nSHA-1: $sha1")
+                                                }
+                                            }
+                                        }
                                     }
                                 )
                             },
