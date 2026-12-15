@@ -1,0 +1,6 @@
+{
+  "name": "Juthoori",
+  "description": "Juthoori (جذوري) – Bilingual Family Tree & Heritage Platform for interactive family trees, relationship discovery, memories, events, and family collaboration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

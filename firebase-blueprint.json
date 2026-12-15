@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public/non-PII user settings and preferences for Juthoori.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "photoUrl": { "type": "string", "description": "Optional profile image URI or thumbnail." },
+        "preferredLanguage": { "type": "string", "enum": ["ar", "en"], "description": "Preferred UI language." },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"], "description": "Theme mode." },
+        "subscriptionTier": { "type": "string", "enum": ["FREE", "PREMIUM", "FAMILY"], "description": "Active plan." },
+        "notificationsEnabled": { "type": "boolean" },
+        "eventRemindersEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "themeMode", "subscriptionTier", "notificationsEnabled", "eventRemindersEnabled", "createdAt", "updatedAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Isolated PII and privacy settings readable and writable only by the owning user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "country": { "type": "string" },
+        "privacyHideBirthDates": { "type": "boolean" },
+        "privacyHideLocations": { "type": "boolean" },
+        "privacyProtectChildren": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "privacyHideBirthDates", "privacyHideLocations", "privacyProtectChildren", "createdAt", "updatedAt"]
+    },
+    "FamilyTree": {
+      "title": "FamilyTree",
+      "description": "A private family tree workspace with role-based collaborators.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "treeTitle": { "type": "string" },
+        "treeType": { "type": "string", "enum": ["PATERNAL", "MATERNAL", "EXTENDED", "CUSTOM"] },
+        "description": { "type": "string" },
+        "motto": { "type": "string" },
+        "oldestAncestorName": { "type": "string" },
+        "privacyLevel": { "type": "string", "enum": ["PRIVATE", "INVITED_ONLY"] },
+        "memberUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "rolesMap": { "type": "object" },
+        "pendingInviteCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "familyName", "treeTitle", "treeType", "privacyLevel", "memberUids", "adminUids", "editorUids", "rolesMap", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "A person node inside a family tree (not necessarily a registered app user).",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "fullName": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "motherName": { "type": "string" },
+        "grandfatherName": { "type": "string" },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE"] },
+        "birthDate": { "type": "string" },
+        "birthYear": { "type": "integer" },
+        "birthPlace": { "type": "string" },
+        "deathDate": { "type": "string" },
+        "deceased": { "type": "boolean" },
+        "maritalStatus": { "type": "string" },
+        "biography": { "type": "string" },
+        "branchId": { "type": "string" },
+        "branchName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "childProtected": { "type": "boolean" },
+        "hideBirthDate": { "type": "boolean" },
+        "hideLocation": { "type": "boolean" },
+        "generationHint": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "editorUids", "fullName", "gender", "deceased", "childProtected", "hideBirthDate", "hideLocation", "generationHint", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FamilyRelationship": {
+      "title": "FamilyRelationship",
+      "description": "Directed or symmetric kinship link between two members in a family tree.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "sourceMemberId": { "type": "string" },
+        "targetMemberId": { "type": "string" },
+        "relationshipType": { "type": "string", "enum": ["PARENT_CHILD", "SPOUSE", "SIBLING"] },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "editorUids", "sourceMemberId", "targetMemberId", "relationshipType", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FamilyBranch": {
+      "title": "FamilyBranch",
+      "description": "Named branch within a family tree.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "branchName": { "type": "string" },
+        "rootMemberId": { "type": "string" },
+        "description": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "editorUids", "branchName", "createdAt", "updatedAt"]
+    },
+    "FamilyMemory": {
+      "title": "FamilyMemory",
+      "description": "Heritage photo, story, video, audio note, or historical document.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["HISTORICAL_PHOTO", "FAMILY_STORY", "VIDEO", "AUDIO", "DOCUMENT", "IMPORTANT_EVENT"] },
+        "mediaData": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["IMAGE", "VIDEO", "AUDIO", "DOCUMENT", "TEXT"] },
+        "location": { "type": "string" },
+        "memoryDate": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["FAMILY", "ADMINS_ONLY", "PRIVATE"] },
+        "relatedMemberIds": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "editorUids", "title", "category", "mediaType", "visibility", "relatedMemberIds", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "FamilyEvent": {
+      "title": "FamilyEvent",
+      "description": "Calendar occasion or milestone for a family tree.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "editorUids": { "type": "array" },
+        "title": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["BIRTHDAY", "WEDDING", "ANNIVERSARY", "REUNION", "MEMORIAL", "OCCASION", "CUSTOM"] },
+        "eventDate": { "type": "string" },
+        "eventTime": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "relatedMemberIds": { "type": "array" },
+        "reminderEnabled": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "editorUids", "title", "eventType", "eventDate", "relatedMemberIds", "reminderEnabled", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FamilyInvitation": {
+      "title": "FamilyInvitation",
+      "description": "Controlled invitation code linking an invited user to a family tree with an assigned role.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "inviterId": { "type": "string" },
+        "inviterName": { "type": "string" },
+        "invitationCode": { "type": "string" },
+        "assignedRole": { "type": "string", "enum": ["FAMILY_ADMIN", "BRANCH_ADMIN", "EDITOR", "CONTRIBUTOR", "VIEWER"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED"] },
+        "expiresAtMillis": { "type": "integer" },
+        "acceptedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "familyName", "ownerId", "inviterId", "inviterName", "invitationCode", "assignedRole", "status", "expiresAtMillis", "createdAt", "updatedAt"]
+    },
+    "PendingApproval": {
+      "title": "PendingApproval",
+      "description": "Contributor submission waiting for administrator review.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "submittedBy": { "type": "string" },
+        "submittedByName": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["ADD_MEMBER", "EDIT_MEMBER", "ADD_RELATIONSHIP", "ADD_MEMORY"] },
+        "targetSummary": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetGender": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "adminUids", "submittedBy", "submittedByName", "actionType", "targetSummary", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLogEntry": {
+      "title": "ActivityLogEntry",
+      "description": "Immutable audit log entry recording changes in a family tree.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "memberUids", "actorId", "actorName", "action", "details", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped notification record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "readFlag", "createdAt", "updatedAt"]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "Help and support ticket submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User preferences and account metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateUserInfo" },
+      "description": "Private PII and privacy toggles owned solely by userId."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyTree" },
+      "description": "Family tree metadata and role membership lists."
+    },
+    "/families/{familyId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Family member records inside a tree."
+    },
+    "/families/{familyId}/relationships/{relationshipId}": {
+      "schema": { "$ref": "#/entities/FamilyRelationship" },
+      "description": "Kinship graph links inside a tree."
+    },
+    "/families/{familyId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/FamilyBranch" },
+      "description": "Named family branches inside a tree."
+    },
+    "/families/{familyId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/FamilyMemory" },
+      "description": "Family heritage memories, stories, photos, and documents."
+    },
+    "/families/{familyId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/FamilyEvent" },
+      "description": "Family calendar events and milestones."
+    },
+    "/families/{familyId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/PendingApproval" },
+      "description": "Contributor submissions pending administrator review."
+    },
+    "/families/{familyId}/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLogEntry" },
+      "description": "Append-only audit trail for a family tree."
+    },
+    "/invitations/{invitationCode}": {
+      "schema": { "$ref": "#/entities/FamilyInvitation" },
+      "description": "Invitation tokens keyed by secret invitation code."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Per-user notifications."
+    },
+    "/support_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "Support requests accessible to owner and verified administrators."
+    }
+  }
+}

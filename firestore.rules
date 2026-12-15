@@ -1,0 +1,620 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'english775128519@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             isOptionalString(data, 'photoUrl', 150000) &&
+             data.preferredLanguage in ['ar', 'en'] &&
+             data.themeMode in ['system', 'light', 'dark'] &&
+             data.subscriptionTier in ['FREE', 'PREMIUM', 'FAMILY'] &&
+             data.notificationsEnabled is bool &&
+             data.eventRemindersEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateUserInfo(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             isOptionalString(data, 'email', 254) &&
+             isOptionalString(data, 'phone', 40) &&
+             isOptionalString(data, 'country', 100) &&
+             data.privacyHideBirthDates is bool &&
+             data.privacyHideLocations is bool &&
+             data.privacyProtectChildren is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamilyTree(data) {
+      return data.ownerId is string && isValidId(data.ownerId) &&
+             data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 120 &&
+             data.treeTitle is string && data.treeTitle.size() >= 1 && data.treeTitle.size() <= 160 &&
+             data.treeType in ['PATERNAL', 'MATERNAL', 'EXTENDED', 'CUSTOM'] &&
+             isOptionalString(data, 'description', 1000) &&
+             isOptionalString(data, 'motto', 240) &&
+             isOptionalString(data, 'oldestAncestorName', 160) &&
+             data.privacyLevel in ['PRIVATE', 'INVITED_ONLY'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.ownerId in data.memberUids &&
+             data.adminUids is list && data.adminUids.size() >= 1 && data.adminUids.size() <= 50 &&
+             data.ownerId in data.adminUids &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.ownerId in data.editorUids &&
+             data.rolesMap is map && data.rolesMap.size() >= 1 && data.rolesMap.size() <= 100 &&
+             isOptionalString(data, 'pendingInviteCode', 64) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamilyMember(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160 &&
+             isOptionalString(data, 'fatherName', 120) &&
+             isOptionalString(data, 'motherName', 120) &&
+             isOptionalString(data, 'grandfatherName', 120) &&
+             data.gender in ['MALE', 'FEMALE'] &&
+             isOptionalString(data, 'birthDate', 40) &&
+             (!('birthYear' in data) || (data.birthYear is int && data.birthYear >= 0 && data.birthYear <= 2200)) &&
+             isOptionalString(data, 'birthPlace', 160) &&
+             isOptionalString(data, 'deathDate', 40) &&
+             data.deceased is bool &&
+             isOptionalString(data, 'maritalStatus', 60) &&
+             isOptionalString(data, 'biography', 2500) &&
+             isOptionalString(data, 'branchId', 128) &&
+             isOptionalString(data, 'branchName', 120) &&
+             isOptionalString(data, 'photoUrl', 150000) &&
+             data.childProtected is bool &&
+             data.hideBirthDate is bool &&
+             data.hideLocation is bool &&
+             data.generationHint is int && data.generationHint >= -20 && data.generationHint <= 30 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRelationship(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.sourceMemberId is string && isValidId(data.sourceMemberId) &&
+             data.targetMemberId is string && isValidId(data.targetMemberId) &&
+             data.sourceMemberId != data.targetMemberId &&
+             data.relationshipType in ['PARENT_CHILD', 'SPOUSE', 'SIBLING'] &&
+             isOptionalString(data, 'notes', 300) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBranch(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+             isOptionalString(data, 'rootMemberId', 128) &&
+             isOptionalString(data, 'description', 600) &&
+             isOptionalString(data, 'colorHex', 16) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemory(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+             isOptionalString(data, 'description', 3000) &&
+             data.category in ['HISTORICAL_PHOTO', 'FAMILY_STORY', 'VIDEO', 'AUDIO', 'DOCUMENT', 'IMPORTANT_EVENT'] &&
+             isOptionalString(data, 'mediaData', 200000) &&
+             data.mediaType in ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT', 'TEXT'] &&
+             isOptionalString(data, 'location', 160) &&
+             isOptionalString(data, 'memoryDate', 40) &&
+             data.visibility in ['FAMILY', 'ADMINS_ONLY', 'PRIVATE'] &&
+             data.relatedMemberIds is list && data.relatedMemberIds.size() <= 25 &&
+             (data.relatedMemberIds.size() == 0 || data.relatedMemberIds[0] is string) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvent(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.editorUids is list && data.editorUids.size() >= 1 && data.editorUids.size() <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.eventType in ['BIRTHDAY', 'WEDDING', 'ANNIVERSARY', 'REUNION', 'MEMORIAL', 'OCCASION', 'CUSTOM'] &&
+             data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 40 &&
+             isOptionalString(data, 'eventTime', 24) &&
+             isOptionalString(data, 'location', 160) &&
+             isOptionalString(data, 'description', 1500) &&
+             data.relatedMemberIds is list && data.relatedMemberIds.size() <= 25 &&
+             (data.relatedMemberIds.size() == 0 || data.relatedMemberIds[0] is string) &&
+             data.reminderEnabled is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvitation(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 120 &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.inviterId is string && isValidId(data.inviterId) &&
+             data.inviterName is string && data.inviterName.size() >= 1 && data.inviterName.size() <= 120 &&
+             data.invitationCode is string && isValidId(data.invitationCode) &&
+             data.assignedRole in ['FAMILY_ADMIN', 'BRANCH_ADMIN', 'EDITOR', 'CONTRIBUTOR', 'VIEWER'] &&
+             data.status in ['PENDING', 'ACCEPTED', 'REVOKED'] &&
+             data.expiresAtMillis is int && data.expiresAtMillis > 0 &&
+             isOptionalString(data, 'acceptedByUid', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApproval(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.adminUids is list && data.adminUids.size() >= 1 && data.adminUids.size() <= 50 &&
+             data.submittedBy is string && isValidId(data.submittedBy) &&
+             data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 120 &&
+             data.actionType in ['ADD_MEMBER', 'EDIT_MEMBER', 'ADD_RELATIONSHIP', 'ADD_MEMORY'] &&
+             data.targetSummary is string && data.targetSummary.size() >= 1 && data.targetSummary.size() <= 400 &&
+             isOptionalString(data, 'targetName', 160) &&
+             isOptionalString(data, 'targetGender', 16) &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             isOptionalString(data, 'reviewedBy', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivityLog(data) {
+      return data.familyId is string && isValidId(data.familyId) &&
+             data.ownerId is string && isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+             data.actorId is string && isValidId(data.actorId) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isOptionalString(data, 'familyId', 128) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.readFlag is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportRequest(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isOptionalString(data, 'userEmail', 254) &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'themeMode', 'subscriptionTier', 'notificationsEnabled', 'eventRemindersEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'preferredLanguage', 'themeMode', 'subscriptionTier', 'notificationsEnabled', 'eventRemindersEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredLanguage', 'themeMode', 'subscriptionTier', 'notificationsEnabled', 'eventRemindersEnabled', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /private/{docId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'privacyHideBirthDates', 'privacyHideLocations', 'privacyProtectChildren', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'phone', 'country', 'privacyHideBirthDates', 'privacyHideLocations', 'privacyProtectChildren', 'createdAt', 'updatedAt']) &&
+                         isValidPrivateUserInfo(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPrivateUserInfo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'country', 'privacyHideBirthDates', 'privacyHideLocations', 'privacyProtectChildren', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      }
+    }
+
+    match /families/{familyId} {
+      allow get: if isSignedIn() && isValidId(familyId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'familyName', 'treeTitle', 'treeType', 'privacyLevel', 'memberUids', 'adminUids', 'editorUids', 'rolesMap', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'familyName', 'treeTitle', 'treeType', 'description', 'motto', 'oldestAncestorName', 'privacyLevel', 'memberUids', 'adminUids', 'editorUids', 'rolesMap', 'pendingInviteCode', 'createdAt', 'updatedAt']) &&
+                       isValidFamilyTree(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(familyId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidFamilyTree(incoming()) && (
+                         (
+                           (request.auth.uid == existing().ownerId || request.auth.uid in existing().adminUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['familyName', 'treeTitle', 'treeType', 'description', 'motto', 'oldestAncestorName', 'privacyLevel', 'memberUids', 'adminUids', 'editorUids', 'rolesMap', 'pendingInviteCode', 'updatedAt'])
+                         ) || (
+                           // Invited user self-join using an accepted invitation for this family
+                           'pendingInviteCode' in incoming() &&
+                           isValidId(incoming().pendingInviteCode) &&
+                           exists(/databases/$(database)/documents/invitations/$(incoming().pendingInviteCode)) &&
+                           get(/databases/$(database)/documents/invitations/$(incoming().pendingInviteCode)).data.familyId == familyId &&
+                           get(/databases/$(database)/documents/invitations/$(incoming().pendingInviteCode)).data.status == 'ACCEPTED' &&
+                           get(/databases/$(database)/documents/invitations/$(incoming().pendingInviteCode)).data.acceptedByUid == request.auth.uid &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'adminUids', 'editorUids', 'rolesMap', 'pendingInviteCode', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(familyId) && request.auth.uid == existing().ownerId;
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(memberId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberId) &&
+                         incoming().familyId == familyId &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'editorUids', 'fullName', 'gender', 'deceased', 'childProtected', 'hideBirthDate', 'hideLocation', 'generationHint', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'editorUids', 'fullName', 'fatherName', 'motherName', 'grandfatherName', 'gender', 'birthDate', 'birthYear', 'birthPlace', 'deathDate', 'deceased', 'maritalStatus', 'biography', 'branchId', 'branchName', 'photoUrl', 'childProtected', 'hideBirthDate', 'hideLocation', 'generationHint', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidFamilyMember(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.editorUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memberId) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidFamilyMember(incoming()) &&
+                         (request.auth.uid in existing().editorUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'editorUids', 'fullName', 'fatherName', 'motherName', 'grandfatherName', 'gender', 'birthDate', 'birthYear', 'birthPlace', 'deathDate', 'deceased', 'maritalStatus', 'biography', 'branchId', 'branchName', 'photoUrl', 'childProtected', 'hideBirthDate', 'hideLocation', 'generationHint', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(memberId) && (request.auth.uid in existing().editorUids);
+      }
+
+      match /relationships/{relationshipId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(relationshipId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(relationshipId) &&
+                         incoming().familyId == familyId &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'editorUids', 'sourceMemberId', 'targetMemberId', 'relationshipType', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'editorUids', 'sourceMemberId', 'targetMemberId', 'relationshipType', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidRelationship(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.editorUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(relationshipId) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidRelationship(incoming()) &&
+                         (request.auth.uid in existing().editorUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'editorUids', 'sourceMemberId', 'targetMemberId', 'relationshipType', 'notes', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(relationshipId) && (request.auth.uid in existing().editorUids);
+      }
+
+      match /branches/{branchId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(branchId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(branchId) &&
+                         incoming().familyId == familyId &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'editorUids', 'branchName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'editorUids', 'branchName', 'rootMemberId', 'description', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         isValidBranch(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.editorUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(branchId) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidBranch(incoming()) &&
+                         (request.auth.uid in existing().editorUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'editorUids', 'branchName', 'rootMemberId', 'description', 'colorHex', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(branchId) && (request.auth.uid in existing().editorUids);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(memoryId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memoryId) &&
+                         incoming().familyId == familyId &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'editorUids', 'title', 'category', 'mediaType', 'visibility', 'relatedMemberIds', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'editorUids', 'title', 'description', 'category', 'mediaData', 'mediaType', 'location', 'memoryDate', 'visibility', 'relatedMemberIds', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+                         isValidMemory(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(memoryId) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMemory(incoming()) &&
+                         (request.auth.uid in existing().editorUids || request.auth.uid == existing().createdBy) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'editorUids', 'title', 'description', 'category', 'mediaData', 'mediaType', 'location', 'memoryDate', 'visibility', 'relatedMemberIds', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(memoryId) && (request.auth.uid in existing().editorUids || request.auth.uid == existing().createdBy);
+      }
+
+      match /events/{eventId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(eventId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(eventId) &&
+                         incoming().familyId == familyId &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'editorUids', 'title', 'eventType', 'eventDate', 'relatedMemberIds', 'reminderEnabled', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'editorUids', 'title', 'eventType', 'eventDate', 'eventTime', 'location', 'description', 'relatedMemberIds', 'reminderEnabled', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidEvent(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.editorUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(eventId) &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidEvent(incoming()) &&
+                         (request.auth.uid in existing().editorUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'editorUids', 'title', 'eventType', 'eventDate', 'eventTime', 'location', 'description', 'relatedMemberIds', 'reminderEnabled', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(familyId) && isValidId(eventId) && (request.auth.uid in existing().editorUids);
+      }
+
+      match /approvals/{approvalId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(approvalId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(approvalId) &&
+                         incoming().familyId == familyId &&
+                         incoming().submittedBy == request.auth.uid &&
+                         incoming().status == 'PENDING' &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'adminUids', 'submittedBy', 'submittedByName', 'actionType', 'targetSummary', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'adminUids', 'submittedBy', 'submittedByName', 'actionType', 'targetSummary', 'targetName', 'targetGender', 'status', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+                         isValidApproval(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(approvalId) &&
+                         existing().status == 'PENDING' &&
+                         incoming().status in ['APPROVED', 'REJECTED'] &&
+                         incoming().reviewedBy == request.auth.uid &&
+                         incoming().familyId == existing().familyId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().submittedBy == existing().submittedBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidApproval(incoming()) &&
+                         (request.auth.uid in existing().adminUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /activity_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(familyId) && isValidId(logId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(familyId) &&
+                         isValidId(logId) &&
+                         incoming().familyId == familyId &&
+                         incoming().actorId == request.auth.uid &&
+                         incoming().keys().hasAll(['familyId', 'ownerId', 'memberUids', 'actorId', 'actorName', 'action', 'details', 'createdAt']) &&
+                         incoming().keys().hasOnly(['familyId', 'ownerId', 'memberUids', 'actorId', 'actorName', 'action', 'details', 'createdAt']) &&
+                         isValidActivityLog(incoming()) &&
+                         exists(/databases/$(database)/documents/families/$(familyId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids);
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /invitations/{invitationCode} {
+      // Only direct lookup by exact secret invitation code; list restricted to owner or acceptor
+      allow get: if isSignedIn() && isValidId(invitationCode);
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().acceptedByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(invitationCode) &&
+                       incoming().invitationCode == invitationCode &&
+                       incoming().inviterId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['familyId', 'familyName', 'ownerId', 'inviterId', 'inviterName', 'invitationCode', 'assignedRole', 'status', 'expiresAtMillis', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['familyId', 'familyName', 'ownerId', 'inviterId', 'inviterName', 'invitationCode', 'assignedRole', 'status', 'expiresAtMillis', 'acceptedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidInvitation(incoming()) &&
+                       exists(/databases/$(database)/documents/families/$(incoming().familyId)) &&
+                       (request.auth.uid in get(/databases/$(database)/documents/families/$(incoming().familyId)).data.adminUids);
+
+      allow update: if isSignedIn() &&
+                       isValidId(invitationCode) &&
+                       existing().status == 'PENDING' &&
+                       incoming().familyId == existing().familyId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviterId == existing().inviterId &&
+                       incoming().invitationCode == existing().invitationCode &&
+                       incoming().assignedRole == existing().assignedRole &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidInvitation(incoming()) && (
+                         (
+                           (request.auth.uid == existing().ownerId || request.auth.uid == existing().inviterId) &&
+                           incoming().status == 'REVOKED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) || (
+                           incoming().status == 'ACCEPTED' &&
+                           incoming().acceptedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(invitationCode) && request.auth.uid == existing().ownerId;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'readFlag', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'familyId', 'title', 'body', 'category', 'readFlag', 'createdAt', 'updatedAt']) &&
+                       isValidNotification(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidNotification(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['readFlag', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+
+    match /support_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSupportRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isAdmin() &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidSupportRequest(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && existing().userId == request.auth.uid;
+    }
+  }
+}
