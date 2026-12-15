@@ -50,40 +50,76 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_B64 }}
         run: |
-          echo "Workspace files:"
-          ls -la
-          echo "App files:"
-          ls -la app/
-
           if [ -f gradlew ]; then
             chmod +x gradlew
           fi
 
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          elif [ -n "$GOOGLE_SERVICES_B64" ]; then
-            echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_B64 secret."
-          elif [ -f app/google-services.json ]; then
-            echo "Using repository app/google-services.json."
-          else
-            CANDIDATE="$(find app public -maxdepth 4 -type f -name 'google-services*.json' 2>/dev/null | head -n 1 || true)"
-            if [ -n "$CANDIDATE" ]; then
-              cp "$CANDIDATE" app/google-services.json
-              echo "Copied $CANDIDATE to app/google-services.json."
-            else
-              echo "::warning::app/google-services.json not found in repository. Add app/google-services.json or set GOOGLE_SERVICES_JSON secret for Google Sign-In."
-            fi
-          fi
+          python3 - <<'PY'
+          import base64, glob, json, os
 
-          if [ -f app/google-services.json ]; then
-            if grep -q "com.aistudio.juthoori.qvrtzm" app/google-services.json; then
-              echo "Verified package com.aistudio.juthoori.qvrtzm in app/google-services.json."
-            else
-              echo "::warning::app/google-services.json does not contain package com.aistudio.juthoori.qvrtzm."
-            fi
-          fi
+          def try_parse_google_services(raw: str):
+              if not raw:
+                  return None
+              s = raw.lstrip('\ufeff').strip()
+              # Try direct parse or leading JSON object recovery (handles trailing pasted text)
+              decoder = json.JSONDecoder()
+              for candidate in (s,):
+                  idx = candidate.find('{')
+                  if idx != -1:
+                      try:
+                          obj, _ = decoder.raw_decode(candidate[idx:])
+                          if isinstance(obj, dict) and 'project_info' in obj and 'client' in obj:
+                              return obj
+                      except Exception:
+                          pass
+              # Try base64 decode if raw text wasn't plain JSON
+              try:
+                  decoded = base64.b64decode(s).decode('utf-8', errors='ignore').lstrip('\ufeff').strip()
+                  idx = decoded.find('{')
+                  if idx != -1:
+                      obj, _ = decoder.raw_decode(decoded[idx:])
+                      if isinstance(obj, dict) and 'project_info' in obj and 'client' in obj:
+                          return obj
+              except Exception:
+                  pass
+              return None
+
+          sources = [
+              ('GOOGLE_SERVICES_JSON secret', os.environ.get('GOOGLE_SERVICES_JSON', '')),
+              ('GOOGLE_SERVICES_B64 secret', os.environ.get('GOOGLE_SERVICES_B64', '')),
+          ]
+          for path in ['app/google-services.json'] + sorted(glob.glob('app/google-services*.json')) + sorted(glob.glob('public/**/google-services*.json', recursive=True)):
+              if os.path.isfile(path):
+                  try:
+                      with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+                          sources.append((path, f.read()))
+                  except Exception:
+                      pass
+
+          chosen_name = None
+          chosen_obj = None
+          for name, raw in sources:
+              if not raw.strip():
+                  continue
+              parsed = try_parse_google_services(raw)
+              if parsed is not None:
+                  chosen_name = name
+                  chosen_obj = parsed
+                  break
+              else:
+                  print(f"::warning::{name} contained malformed JSON and was skipped.")
+
+          if chosen_obj is not None:
+              with open('app/google-services.json', 'w', encoding='utf-8') as f:
+                  json.dump(chosen_obj, f, indent=2)
+                  f.write('\n')
+              print(f"Prepared valid app/google-services.json from: {chosen_name}")
+          elif os.path.isfile('app/google-services.json'):
+              print("::warning::Removing invalid app/google-services.json so Gradle build does not fail.")
+              os.remove('app/google-services.json')
+          else:
+              print("::warning::No valid google-services.json found; APK will compile without Firebase config.")
+          PY
 
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -94,6 +130,9 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             echo "Generated fallback debug.keystore."
           fi
+
+          echo "APK Signing Keystore Fingerprints:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Run unit tests & build Android APK
         run: |

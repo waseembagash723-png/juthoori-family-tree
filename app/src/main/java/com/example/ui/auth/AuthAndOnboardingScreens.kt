@@ -21,9 +21,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -457,17 +459,39 @@ fun AuthScreen(
                         }
 
                         if (!errorMessage.isNullOrBlank()) {
+                            @Suppress("DEPRECATION")
+                            val clipboard = LocalClipboardManager.current
+                            val extractedSha1 = Regex("([0-9A-F]{2}:){19}[0-9A-F]{2}")
+                                .find(errorMessage ?: "")?.value
                             Surface(
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = errorMessage!!,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = errorMessage!!,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (!extractedSha1.isNullOrBlank()) {
+                                        Spacer(Modifier.height(6.dp))
+                                        TextButton(
+                                            onClick = { clipboard.setText(AnnotatedString(extractedSha1)) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = if (s.isArabic) "نسخ بصمة SHA-1" else "Copy SHA-1"
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
